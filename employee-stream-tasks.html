@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tâches du Stream</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="employee-dashboard-wrapper">
+        <!-- Navbar -->
+        <nav class="navbar">
+            <div class="navbar-content">
+                <h2 class="navbar-title" id="streamTitle">Tâches du Stream</h2>
+                <div class="nav-right">
+                    <span id="userName" class="user-name"></span>
+                    <span id="userDepartment" class="department-badge"></span>
+                    <button id="logoutBtn" class="btn btn-secondary">Déconnexion</button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="container">
+            <div class="dashboard-header">
+                <button onclick="window.history.back()" class="btn btn-secondary">← Retour</button>
+                <button id="addTaskBtn" class="btn btn-primary">+ Ajouter une Tâche</button>
+            </div>
+
+            <!-- Add Task Form -->
+            <div id="addTaskForm" class="card" style="display: none;">
+                <h3>Nouvelle Tâche</h3>
+                <form id="taskForm">
+                    <div class="form-group">
+                        <label for="taskTitle">Titre de la tâche</label>
+                        <input type="text" id="taskTitle" placeholder="Entrez le titre" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="taskDescription">Description</label>
+                        <textarea id="taskDescription" rows="3" placeholder="Décrivez la tâche" required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="taskStartDate">Date de début</label>
+                        <input type="date" id="taskStartDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="taskEndDate">Date de fin</label>
+                        <input type="date" id="taskEndDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="taskStatus">Statut</label>
+                        <select id="taskStatus" required>
+                            <option value="En cours">En cours</option>
+                            <option value="Terminé">Terminé</option>
+                            <option value="En attente">En attente</option>
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Ajouter la tâche</button>
+                        <button type="button" id="cancelTaskBtn" class="btn btn-secondary">Annuler</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tasks Table -->
+            <div class="table-responsive">
+                <table class="tasks-table" id="tasksTable">
+                    <thead>
+                        <tr>
+                            <th>Titre</th>
+                            <th>Description</th>
+                            <th>Date de début</th>
+                            <th>Date de fin</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tasksTableBody">
+                        <!-- Tasks will be inserted here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Task Modal -->
+    <div id="editTaskModal" class="modal">
+        <div class="modal-content">
+            <span class="close edit-task-close">&times;</span>
+            <h3>Modifier la Tâche</h3>
+            <form id="editTaskForm">
+                <input type="hidden" id="editTaskId">
+                <div class="form-group">
+                    <label for="editTaskTitle">Titre de la tâche</label>
+                    <input type="text" id="editTaskTitle" required>
+                </div>
+                <div class="form-group">
+                    <label for="editTaskDescription">Description</label>
+                    <textarea id="editTaskDescription" rows="3" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="editTaskStartDate">Date de début</label>
+                    <input type="date" id="editTaskStartDate" required>
+                </div>
+                <div class="form-group">
+                    <label for="editTaskEndDate">Date de fin</label>
+                    <input type="date" id="editTaskEndDate" required>
+                </div>
+                <div class="form-group">
+                    <label for="editTaskStatus">Statut</label>
+                    <select id="editTaskStatus" required>
+                        <option value="En cours">En cours</option>
+                        <option value="Terminé">Terminé</option>
+                        <option value="En attente">En attente</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="editTaskNotes">Notes supplémentaires</label>
+                    <textarea id="editTaskNotes" rows="3"></textarea>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Enregistrer</button>
+                    <button type="button" class="btn btn-secondary" onclick="window.closeEditTaskModal()">Annuler</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    
+    <!-- Application JavaScript -->
+    <script src="app.js"></script>
+    <script>
+        let currentStreamId = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            currentStreamId = params.get('streamId');
+
+            if (!currentStreamId) {
+                alert('Erreur: Aucun stream spécifié');
+                window.history.back();
+                return;
+            }
+
+            loadStreamTasksPage();
+            setupTaskFormListeners();
+        });
+
+        async function loadStreamTasksPage() {
+            if (!currentStreamId) return;
+
+            try {
+                // Load stream details
+                const streamDoc = await db.collection('streams').doc(currentStreamId).get();
+                if (streamDoc.exists) {
+                    const stream = streamDoc.data();
+                    document.getElementById('streamTitle').textContent = `Tâches du Stream: ${stream.title}`;
+                }
+
+                // Load user info
+                const userDoc = await db.collection('users').doc(currentUser.uid).get();
+                if (userDoc.exists) {
+                    const userData = userDoc.data();
+                    document.getElementById('userName').textContent = userData.name;
+                    document.getElementById('userDepartment').textContent = userData.department;
+                }
+
+                loadTasksForStream();
+            } catch (error) {
+                console.error('Erreur lors du chargement:', error);
+            }
+        }
+
+        function setupTaskFormListeners() {
+            const addTaskBtn = document.getElementById('addTaskBtn');
+            if (addTaskBtn) {
+                addTaskBtn.addEventListener('click', () => {
+                    document.getElementById('addTaskForm').style.display = 'block';
+                });
+            }
+
+            const cancelTaskBtn = document.getElementById('cancelTaskBtn');
+            if (cancelTaskBtn) {
+                cancelTaskBtn.addEventListener('click', () => {
+                    document.getElementById('addTaskForm').style.display = 'none';
+                    document.getElementById('taskForm').reset();
+                });
+            }
+
+            const taskForm = document.getElementById('taskForm');
+            if (taskForm) {
+                taskForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    await addNewTask();
+                });
+            }
+
+            const editTaskCloseBtn = document.querySelector('#editTaskModal .edit-task-close');
+            if (editTaskCloseBtn) {
+                editTaskCloseBtn.addEventListener('click', () => {
+                    document.getElementById('editTaskModal').classList.remove('active');
+                    document.getElementById('editTaskForm').reset();
+                });
+            }
+
+            const editTaskForm = document.getElementById('editTaskForm');
+            if (editTaskForm) {
+                editTaskForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    await updateTask();
+                });
+            }
+        }
+
+        async function addNewTask() {
+            const title = document.getElementById('taskTitle').value;
+            const description = document.getElementById('taskDescription').value;
+            const startDate = document.getElementById('taskStartDate').value;
+            const endDate = document.getElementById('taskEndDate').value;
+            const status = document.getElementById('taskStatus').value;
+
+            try {
+                await db.collection('tasks').add({
+                    streamId: currentStreamId,
+                    title: title,
+                    description: description,
+                    startDate: firebase.firestore.Timestamp.fromDate(new Date(startDate)),
+                    endDate: firebase.firestore.Timestamp.fromDate(new Date(endDate)),
+                    status: status,
+                    notes: '',
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                });
+
+                const streamRef = db.collection('streams').doc(currentStreamId);
+                const streamDoc = await streamRef.get();
+                const currentCount = streamDoc.data().tasksCount || 0;
+                await streamRef.update({
+                    tasksCount: currentCount + 1,
+                });
+
+                document.getElementById('taskForm').reset();
+                document.getElementById('addTaskForm').style.display = 'none';
+                alert('Tâche ajoutée avec succès !');
+                loadTasksForStream();
+            } catch (error) {
+                console.error('Erreur lors de l\'ajout de la tâche:', error);
+                alert('Erreur: ' + error.message);
+            }
+        }
+
+        async function loadTasksForStream() {
+            try {
+                const snapshot = await db.collection('tasks').where('streamId', '==', currentStreamId).get();
+
+                const tasksTableBody = document.getElementById('tasksTableBody');
+                tasksTableBody.innerHTML = '';
+
+                if (snapshot.empty) {
+                    const emptyRow = document.createElement('tr');
+                    emptyRow.innerHTML = '<td colspan="6" style="text-align: center; color: #999; padding: 20px;">Aucune tâche pour ce stream.</td>';
+                    tasksTableBody.appendChild(emptyRow);
+                    return;
+                }
+
+                const tasks = snapshot.docs.map(doc => {
+                    const data = doc.data();
+                    return {
+                        id: doc.id,
+                        ...data,
+                        startDate: data.startDate ? data.startDate.toDate() : null,
+                        endDate: data.endDate ? data.endDate.toDate() : null,
+                    };
+                }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+                tasks.forEach(task => {
+                    const taskRow = createTaskRow(task);
+                    tasksTableBody.appendChild(taskRow);
+                });
+            } catch (error) {
+                console.error('Erreur lors du chargement des tâches:', error);
+            }
+        }
+
+        function createTaskRow(task) {
+            const row = document.createElement('tr');
+            const startDate = task.startDate ? new Date(task.startDate).toLocaleDateString('fr-FR') : '';
+            const endDate = task.endDate ? new Date(task.endDate).toLocaleDateString('fr-FR') : '';
+            const statusClass = getStatusClass(task.status);
+
+            row.innerHTML = `
+                <td><strong>${task.title}</strong></td>
+                <td>${task.description}</td>
+                <td>${startDate}</td>
+                <td>${endDate}</td>
+                <td><span class="task-status-badge ${statusClass}">${task.status}</span></td>
+                <td>
+                    <div class="task-actions-cell">
+                        <button class="task-action-btn edit" onclick="window.openEditTaskModal('${task.id}')">✏️ Modifier</button>
+                        <button class="task-action-btn delete" onclick="window.confirmDeleteTask('${task.id}')">🗑️ Supprimer</button>
+                    </div>
+                </td>
+            `;
+
+            return row;
+        }
+
+        function getStatusClass(status) {
+            switch (status) {
+                case 'En cours':
+                    return 'status-en-cours';
+                case 'Terminé':
+                    return 'status-termine';
+                case 'En attente':
+                    return 'status-en-attente';
+                default:
+                    return 'status-en-cours';
+            }
+        }
+
+        window.openEditTaskModal = async (taskId) => {
+            try {
+                const taskDoc = await db.collection('tasks').doc(taskId).get();
+                if (!taskDoc.exists) {
+                    alert('Tâche non trouvée');
+                    return;
+                }
+
+                const task = taskDoc.data();
+                document.getElementById('editTaskId').value = taskId;
+                document.getElementById('editTaskTitle').value = task.title;
+                document.getElementById('editTaskDescription').value = task.description;
+
+                const startDate = task.startDate ? new Date(task.startDate.toDate()).toISOString().split('T')[0] : '';
+                const endDate = task.endDate ? new Date(task.endDate.toDate()).toISOString().split('T')[0] : '';
+
+                document.getElementById('editTaskStartDate').value = startDate;
+                document.getElementById('editTaskEndDate').value = endDate;
+                document.getElementById('editTaskStatus').value = task.status;
+                document.getElementById('editTaskNotes').value = task.notes || '';
+
+                document.getElementById('editTaskModal').classList.add('active');
+            } catch (error) {
+                console.error('Erreur:', error);
+                alert('Erreur lors du chargement de la tâche');
+            }
+        };
+
+        window.closeEditTaskModal = () => {
+            document.getElementById('editTaskModal').classList.remove('active');
+            document.getElementById('editTaskForm').reset();
+        };
+
+        async function updateTask() {
+            const taskId = document.getElementById('editTaskId').value;
+            const title = document.getElementById('editTaskTitle').value;
+            const description = document.getElementById('editTaskDescription').value;
+            const startDate = document.getElementById('editTaskStartDate').value;
+            const endDate = document.getElementById('editTaskEndDate').value;
+            const status = document.getElementById('editTaskStatus').value;
+            const notes = document.getElementById('editTaskNotes').value;
+
+            try {
+                await db.collection('tasks').doc(taskId).update({
+                    title: title,
+                    description: description,
+                    startDate: firebase.firestore.Timestamp.fromDate(new Date(startDate)),
+                    endDate: firebase.firestore.Timestamp.fromDate(new Date(endDate)),
+                    status: status,
+                    notes: notes,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedBy: currentUser.uid,
+                });
+
+                document.getElementById('editTaskModal').classList.remove('active');
+                document.getElementById('editTaskForm').reset();
+                alert('Tâche modifiée avec succès !');
+                loadTasksForStream();
+            } catch (error) {
+                alert('Erreur: ' + error.message);
+            }
+        }
+
+        window.confirmDeleteTask = (taskId) => {
+            if (confirm('Êtes-vous sûr de vouloir supprimer cette tâche ?')) {
+                window.deleteTask(taskId);
+            }
+        };
+
+        window.deleteTask = async (taskId) => {
+            try {
+                const taskDoc = await db.collection('tasks').doc(taskId).get();
+                if (!taskDoc.exists) {
+                    alert('Tâche non trouvée');
+                    return;
+                }
+
+                await db.collection('tasks').doc(taskId).delete();
+
+                const streamRef = db.collection('streams').doc(currentStreamId);
+                const streamDoc = await streamRef.get();
+                const currentCount = streamDoc.data().tasksCount || 0;
+                if (currentCount > 0) {
+                    await streamRef.update({
+                        tasksCount: currentCount - 1,
+                    });
+                }
+
+                alert('Tâche supprimée avec succès !');
+                loadTasksForStream();
+            } catch (error) {
+                console.error('Erreur:', error);
+                alert('Erreur lors de la suppression de la tâche');
+            }
+        };
+    </script>
+</body>
+</html>
